@@ -122,7 +122,7 @@ with st.sidebar:
 st.markdown(
     """
     <div class="hero-banner">
-        <div class="hero-title">🏗️ HomeCheck AI — Inspeção de Patologias</div>
+        <div class="hero-title">🏗️ HomeCheck AI — Inspeção de Falhas Estruturais em Edificios</div>
         <div class="hero-subtitle">
             Análise automática de defeitos construtivos em tempo real por Transfer Learning (MobileNetV2)
         </div>
