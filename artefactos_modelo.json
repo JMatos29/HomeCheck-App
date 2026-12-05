@@ -4,11 +4,11 @@
     128
   ],
   "arquitetura_base": "MobileNetV2 (ImageNet)",
-  "melhor_algoritmo": "Referencia_TL",
+  "melhor_algoritmo": "PSO_TL",
   "hiperparametros": {
-    "lr": 0.001,
-    "dense": 128,
-    "dropout": 0.3,
+    "lr": 0.00047225026894718447,
+    "dense": 256,
+    "dropout": 0.442797576724562,
     "batch": 32
   },
   "nomes_classes": {
@@ -20,10 +20,10 @@
     "5": "Fissuras finas"
   },
   "metricas_teste": {
-    "accuracy": 0.663,
-    "precision_macro": 0.6283,
-    "recall_macro": 0.6812,
-    "f1_macro": 0.6386,
-    "auc_ovr_macro": 0.9196
+    "accuracy": 0.7011,
+    "precision_macro": 0.6649,
+    "recall_macro": 0.7085,
+    "f1_macro": 0.6768,
+    "auc_ovr_macro": 0.9221
   }
 }
