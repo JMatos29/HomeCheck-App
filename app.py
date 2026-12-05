@@ -9,7 +9,7 @@ from config_utils import NOMES_CLASSES, preprocessar_imagem_rgb
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
-    page_title="HomeCheck AI | Inspeção de Patologias em Edifícios",
+    page_title="HomeCheck AI | Inspeçãoe Identificação de Falhas Estruturais em Edifícios",
     page_icon="🏗️",
     layout="wide",
     initial_sidebar_state="expanded",
