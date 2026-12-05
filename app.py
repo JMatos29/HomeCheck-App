@@ -1,223 +1,84 @@
 import json
-from datetime import datetime
 import numpy as np
 import pandas as pd
 import streamlit as st
 import tensorflow as tf
-from PIL import Image, ImageEnhance
+from PIL import Image
 
 from config_utils import NOMES_CLASSES, preprocessar_imagem_rgb
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
-    page_title="HomeCheck · Peritagem Visual de Edifícios",
+    page_title="HomeCheck AI | Inspeção e Identificação de Falhas Estruturais em Edifícios",
+    page_icon="🏗️",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
 )
 
-# --- CSS EXCLUSIVO (ESTILO EDITORIAL / ESTÚDIO TÉCNICO) ---
+# --- ESTILO VISUAL PERSONALIZADO (CSS) ---
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
-    }
-
-    /* Fundo branco quente/papel técnico */
+    /* Fundo e tipografia geral */
     .stApp {
-        background-color: #FAF9F6 !important;
-        color: #18181B !important;
+        background-color: #0E1117;
+        color: #F0F2F6;
     }
-
-    /* Ocultar chrome padrão do Streamlit */
-    #MainMenu, footer, header[data-testid="stHeader"] {
-        visibility: hidden;
-        height: 0;
+    /* Banner Principal */
+    .hero-banner {
+        background: linear-gradient(135deg, #1E2530 0%, #141923 100%);
+        border-left: 6px solid #FF6B00;
+        padding: 1.5rem 2rem;
+        border-radius: 10px;
+        margin-bottom: 1.5rem;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
     }
-    .block-container {
-        padding-top: 1.5rem !important;
-        padding-bottom: 2rem !important;
-        max-width: 1380px !important;
-    }
-
-    /* Forçar contraste nítido em todos os textos nativos */
-    label, p, span, div[data-testid="stMarkdownContainer"] p {
-        color: #18181B !important;
-    }
-
-    /* Cabeçalho Editorial Minimalista */
-    .masthead {
-        border-bottom: 2px solid #18181B;
-        padding-bottom: 1rem;
-        margin-bottom: 1.75rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-end;
-        flex-wrap: wrap;
-        gap: 1rem;
-    }
-    .masthead-kicker {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.12em;
-        color: #B45309 !important;
-        font-weight: 600;
-        margin-bottom: 0.25rem;
-    }
-    .masthead-title {
-        font-family: 'Fraunces', Georgia, serif;
-        font-size: 2.1rem;
-        font-weight: 700;
-        color: #18181B !important;
-        line-height: 1.1;
+    .hero-title {
+        font-size: 2rem;
+        font-weight: 800;
+        color: #FFFFFF;
         margin: 0;
+        letter-spacing: -0.5px;
     }
-    .masthead-right {
-        text-align: right;
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.75rem;
-        color: #52525B !important;
+    .hero-subtitle {
+        font-size: 0.95rem;
+        color: #A3B1C6;
+        margin-top: 0.3rem;
     }
-
-    /* Painéis estruturados com borda fina escura (estilo ficha técnica) */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF !important;
-        border: 1px solid #D4D4D8 !important;
-        border-radius: 4px !important;
-        padding: 1.1rem 1.25rem !important;
-        box-shadow: 3px 3px 0px #E4E4E7 !important;
-        margin-bottom: 1rem !important;
+    /* Cartão de Diagnóstico */
+    .diag-card {
+        background-color: #161B22;
+        border: 1px solid #30363D;
+        border-top: 4px solid #FF6B00;
+        border-radius: 10px;
+        padding: 1.2rem 1.5rem;
+        margin-bottom: 1rem;
     }
-
-    .section-tag {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.72rem;
-        font-weight: 600;
+    .diag-label {
+        font-size: 0.8rem;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
-        color: #52525B !important;
-        border-bottom: 1px solid #E4E4E7;
-        padding-bottom: 0.45rem;
-        margin-bottom: 0.9rem;
-    }
-
-    /* Dropzone personalizada */
-    section[data-testid="stFileUploaderDropzone"] {
-        background-color: #FAF9F6 !important;
-        border: 1.5px dashed #A1A1AA !important;
-        border-radius: 4px !important;
-    }
-    section[data-testid="stFileUploaderDropzone"] button {
-        background-color: #18181B !important;
-        color: #FFFFFF !important;
-        border-radius: 3px !important;
-        font-weight: 600 !important;
-    }
-
-    /* Ficha de Diagnóstico Principal */
-    .verdict-panel {
-        background-color: #18181B;
-        color: #FFFFFF !important;
-        padding: 1.35rem 1.5rem;
-        border-radius: 4px;
-        margin-bottom: 1.1rem;
-    }
-    .verdict-panel * {
-        color: #FFFFFF !important;
-    }
-    .verdict-code {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.75rem;
-        color: #FBBF24 !important;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-    }
-    .verdict-name {
-        font-family: 'Fraunces', Georgia, serif;
-        font-size: 1.75rem;
-        font-weight: 700;
-        margin: 0.25rem 0 0.5rem 0;
-        line-height: 1.2;
-    }
-    .verdict-stats {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.82rem;
-        color: #D4D4D8 !important;
-        border-top: 1px solid #3F3F46;
-        padding-top: 0.6rem;
-        margin-top: 0.6rem;
-    }
-
-    /* Barras de probabilidade customizadas em HTML/CSS */
-    .prob-row {
-        margin-bottom: 0.65rem;
-    }
-    .prob-header {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.83rem;
+        letter-spacing: 1px;
+        color: #8B949E;
         margin-bottom: 0.2rem;
     }
-    .prob-label {
-        font-weight: 600;
-        color: #27272A !important;
-    }
-    .prob-val {
-        font-family: 'JetBrains Mono', monospace;
-        font-size: 0.8rem;
-        color: #52525B !important;
-    }
-    .prob-track {
-        width: 100%;
-        height: 8px;
-        background-color: #F4F4F5;
-        border-radius: 2px;
-        overflow: hidden;
-    }
-    .prob-fill-top {
-        height: 100%;
-        background-color: #B45309;
-    }
-    .prob-fill-other {
-        height: 100%;
-        background-color: #71717A;
-    }
-
-    /* Parecer técnico */
-    .prescription-box {
-        background-color: #FEF3C7;
-        border-left: 4px solid #B45309;
-        padding: 0.9rem 1.1rem;
-        border-radius: 2px;
-        font-size: 0.88rem;
-        line-height: 1.5;
-        color: #18181B !important;
-        margin-top: 1rem;
-    }
-    .warning-box {
-        background-color: #FEE2E2;
-        border-left: 4px solid #DC2626;
-        padding: 0.85rem 1rem;
-        border-radius: 2px;
-        font-size: 0.86rem;
-        color: #7F1D1D !important;
-        margin-bottom: 0.9rem;
+    .diag-value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: #FF8C33;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-PARECERES_TECNICOS = {
-    0: "Perda de aderência do revestimento ou reboco. Recomenda-se sondagem acústica da envolvente, picagem do material desagregado e refechamento com argamassa compatível.",
-    1: "Oxidação de elementos metálicos ou armaduras expostas. Requer decapagem mecânica até ao suporte são, passivação com primário inibidor de corrosão e selagem.",
-    2: "Fendilhação com abertura relevante na alvenaria ou reboco. Aconselha-se monitorização com fissurómetro e tratamento estrutural por agrafagem ou selagem elastomérica.",
-    3: "Cavidade ou perfuração localizada na parede. Necessário saneamento das bordas soltas, preenchimento com argamassa de reparação e regularização superficial.",
-    4: "Mancha de humidade associada a infiltração, ascensão capilar ou condensação. Identificar e corrigir a fonte de água antes de aplicar revestimento permeável ao vapor.",
-    5: "Microfissuração superficial típica de retração hidráulica do reboco ou película de tinta. Preparação da base e aplicação de esquema de pintura elastomérica.",
+# --- RECOMENDAÇÕES TÉCNICAS POR CLASSE (VALOR ACRESCENTADO NA DEFESA) ---
+DESCRICOES_TECNICAS = {
+    0: "Perda de aderência do revestimento/reboco. Recomenda-se picagem da zona solta e regularização com argamassa compatível.",
+    1: "Oxidação de elementos metálicos ou armaduras expostas. Requer limpeza mecânica, aplicação de conversor/inibidor de corrosão e proteção.",
+    2: "Fendilhação estrutural ou de alvenaria com abertura significativa. Aconselha-se monitorização e selagem com mastique elástico ou agrafagem.",
+    3: "Cavidade ou perfuração localizada na alvenaria. Necessário preenchimento estrutural e refechamento do acabamento superficial.",
+    4: "Presença de infiltração ou humidade ascendente/condensação. Identificar a origem da água antes de aplicar revestimento respirável.",
+    5: "Microfissuração superficial (retração do reboco ou pintura). Tratamento estético com tinta elastomérica após preparação da base.",
 }
 
 
@@ -234,245 +95,195 @@ def carregar_modelo():
 
 modelo, meta = carregar_modelo()
 
-if "registos_peritagem" not in st.session_state:
-    st.session_state.registos_peritagem = []
+if "historico" not in st.session_state:
+    st.session_state.historico = []
 
-# --- CABEÇALHO EDITORIAL ---
+# --- BARRA LATERAL (ESPECIFICAÇÕES DO SISTEMA) ---
+with st.sidebar:
+    st.markdown("### 🏗️ HomeCheck AI")
+    st.caption("Sistema Inteligente de Inspeção Visual de Edifícios — IC 26/27 (ISEC)")
+    st.markdown("---")
+
+    st.markdown("**⚙️ Arquitetura do Classificador**")
+    st.markdown(
+        f"""
+        - **Base Pré-treinada:** `{meta.get('arquitetura_base', 'MobileNetV2 (ImageNet)')}`
+        - **Otimização Topo:** `{meta.get('melhor_algoritmo', 'Swarm Intelligence')}`
+        - **Input da Rede:** `{meta.get('img_size', [128, 128])[0]}×{meta.get('img_size', [128, 128])[1]} px`
+        """
+    )
+
+    st.markdown("---")
+    st.markdown("**📋 Catálogo de Patologias (6 Classes)**")
+    for k, v in NOMES_CLASSES.items():
+        st.markdown(f"- **C{k}:** {v}")
+
+# --- CABEÇALHO PRINCIPAL ---
 st.markdown(
-    f"""
-    <div class="masthead">
-        <div>
-            <div class="masthead-kicker">Caderno de Inspeção Predial · ISEC / IPC</div>
-            <h1 class="masthead-title">HomeCheck Studio</h1>
-        </div>
-        <div class="masthead-right">
-            Arquitetura: {meta.get('arquitetura_base', 'MobileNetV2')} · Otimizador: {meta.get('melhor_algoritmo', 'PSO_TL')}<br>
-            Precisão Validada (Teste): 70.11% · AUC: 0.9221
+    """
+    <div class="hero-banner">
+        <div class="hero-title">🏗️ HomeCheck AI — Inspeção de Falhas Estruturais em Edificios</div>
+        <div class="hero-subtitle">
+            Análise automática de defeitos construtivos em tempo real por Transfer Learning (MobileNetV2)
         </div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# --- WORKSPACE ASSIMÉTRICO: COLUNA ESQUERDA (CONTROLO) | COLUNA DIREITA (ANÁLISE) ---
-col_controlo, col_palco = st.columns([1, 1.45], gap="large")
+# --- REQUISITO (i): SUBMISSÃO VIA FICHEIRO OU CÂMARA ---
+tab_upload, tab_camara = st.tabs(["📁 Carregar Fotografia", "📷 Capturar via Câmara"])
 
-with col_controlo:
-    # Bloco A: Entrada de Imagem
-    with st.container(border=True):
-        st.markdown('<div class="section-tag">A · Origem da Fotografia</div>', unsafe_allow_html=True)
+imagem_original = None
+nome_origem = "Imagem"
 
-        origem = st.segmented_control(
-            "Fonte",
-            ["Ficheiro Local", "Câmara Direta"],
-            default="Ficheiro Local",
-            label_visibility="collapsed",
-        )
+with tab_upload:
+    ficheiro = st.file_uploader(
+        "Arraste ou selecione uma imagem da superfície a inspecionar (JPG, PNG, BMP)",
+        type=["jpg", "jpeg", "png", "bmp"],
+    )
+    if ficheiro is not None:
+        imagem_original = Image.open(ficheiro).convert("RGB")
+        nome_origem = ficheiro.name
 
-        imagem_original = None
-        nome_ficheiro = "Captura_Direta.jpg"
+with tab_camara:
+    foto_camara = st.camera_input("Aponte a câmara para a zona com defeito e capture")
+    if foto_camara is not None:
+        imagem_original = Image.open(foto_camara).convert("RGB")
+        nome_origem = "Captura_Camara"
 
-        if origem == "Ficheiro Local":
-            ficheiro = st.file_uploader(
-                "Carregar fotografia (JPG, PNG, BMP)",
-                type=["jpg", "jpeg", "png", "bmp"],
-                label_visibility="collapsed",
+# --- ÁREA DE ANÁLISE E DIAGNÓSTICO ---
+if imagem_original is not None:
+    st.markdown("---")
+
+    # Controlo de Zoom / Enquadramento Interativo
+    with st.expander("🔍 Ajustar Zoom e Enquadramento da Região de Interesse (ROI)", expanded=True):
+        c_z1, c_z2, c_z3 = st.columns(3)
+        with c_z1:
+            zoom = st.slider(
+                "Nível de Zoom",
+                min_value=1.0,
+                max_value=3.0,
+                value=1.0,
+                step=0.1,
+                help="Aumente o zoom para focar diretamente no defeito e excluir parede envolvente.",
             )
-            if ficheiro is not None:
-                imagem_original = Image.open(ficheiro).convert("RGB")
-                nome_ficheiro = ficheiro.name
-        else:
-            cam = st.camera_input("Capturar superfície", label_visibility="collapsed")
-            if cam is not None:
-                imagem_original = Image.open(cam).convert("RGB")
-
-    # Bloco B: Calibração Ótica e Enquadramento (Ativo quando há imagem)
-    with st.container(border=True):
-        st.markdown('<div class="section-tag">B · Ótica e Enquadramento (ROI)</div>', unsafe_allow_html=True)
-
-        zoom = st.slider(
-            "Ampliação (Zoom)",
-            min_value=1.0,
-            max_value=3.0,
-            value=1.0,
-            step=0.1,
-            help="Aproxima a região com patologia para eliminar parede envolvente.",
-        )
-
-        c_pan1, c_pan2 = st.columns(2)
-        with c_pan1:
-            pan_x = st.slider("Eixo X (%)", -50, 50, 0, 5, disabled=(zoom == 1.0))
-        with c_pan2:
-            pan_y = st.slider("Eixo Y (%)", -50, 50, 0, 5, disabled=(zoom == 1.0))
-
-        c_opt1, c_opt2 = st.columns(2)
-        with c_opt1:
-            contraste = st.slider("Contraste", 0.6, 1.8, 1.0, 0.1)
-        with c_opt2:
-            limiar = st.slider("Limiar Alerta (%)", 30, 85, 50, 5)
-
-    # Bloco C: Taxonomia de Referência
-    with st.container(border=True):
-        st.markdown('<div class="section-tag">C · Taxonomia de Patologias</div>', unsafe_allow_html=True)
-        for k, v in NOMES_CLASSES.items():
-            st.markdown(
-                f"<div style='font-size:0.82rem; padding:2px 0; border-bottom:1px dashed #F4F4F5;'>"
-                f"<span style='font-family:JetBrains Mono,monospace; font-weight:600; color:#B45309;'>C{k}</span> · {v}</div>",
-                unsafe_allow_html=True,
+        with c_z2:
+            pan_x = st.slider(
+                "Deslocamento Horizontal (%)",
+                min_value=-50,
+                max_value=50,
+                value=0,
+                step=5,
+                disabled=(zoom == 1.0),
+            )
+        with c_z3:
+            pan_y = st.slider(
+                "Deslocamento Vertical (%)",
+                min_value=-50,
+                max_value=50,
+                value=0,
+                step=5,
+                disabled=(zoom == 1.0),
             )
 
-with col_palco:
-    if imagem_original is not None:
-        larg, alt = imagem_original.size
+    # Aplicar recorte (Zoom + Pan) se zoom > 1.0
+    largura, altura = imagem_original.size
+    if zoom > 1.0:
+        nova_larg = int(largura / zoom)
+        nova_alt = int(altura / zoom)
+        max_desl_x = (largura - nova_larg) // 2
+        max_desl_y = (altura - nova_alt) // 2
 
-        # Processamento de Zoom + Pan
+        centro_x = (largura // 2) + int((pan_x / 50.0) * max_desl_x)
+        centro_y = (altura // 2) + int((pan_y / 50.0) * max_desl_y)
+
+        left = max(0, centro_x - nova_larg // 2)
+        top = max(0, centro_y - nova_alt // 2)
+        right = min(largura, left + nova_larg)
+        bottom = min(altura, top + nova_alt)
+
+        imagem_analisar = imagem_original.crop((left, top, right, bottom))
+    else:
+        imagem_analisar = imagem_original
+
+    # REQUISITO (iii): EXECUÇÃO DA CLASSIFICAÇÃO COM O MODELO GUARDADO
+    img_np = np.array(imagem_analisar)
+    img_proc = preprocessar_imagem_rgb(img_np)
+    batch_input = np.expand_dims(img_proc, axis=0)
+
+    probs = modelo.predict(batch_input, verbose=0)[0]
+    idx_pred = int(np.argmax(probs))
+    confianca = float(probs[idx_pred]) * 100.0
+    classe_pred = NOMES_CLASSES[idx_pred]
+
+    # Layout em 2 colunas: Visualização vs. Diagnóstico
+    col_img, col_res = st.columns([1.05, 1.15], gap="large")
+
+    with col_img:
+        # REQUISITO (ii): APRESENTAR A IMAGEM SUBMETIDA
+        st.subheader("🖼️ Imagem Analisada")
         if zoom > 1.0:
-            n_larg = int(larg / zoom)
-            n_alt = int(alt / zoom)
-            max_dx = (larg - n_larg) // 2
-            max_dy = (alt - n_alt) // 2
-
-            cx = (larg // 2) + int((pan_x / 50.0) * max_dx)
-            cy = (alt // 2) + int((pan_y / 50.0) * max_dy)
-
-            left = max(0, cx - n_larg // 2)
-            top = max(0, cy - n_alt // 2)
-            right = min(larg, left + n_larg)
-            bottom = min(alt, top + n_alt)
-            img_recorte = imagem_original.crop((left, top, right, bottom))
-        else:
-            img_recorte = imagem_original
-
-        if contraste != 1.0:
-            img_recorte = ImageEnhance.Contrast(img_recorte).enhance(contraste)
-
-        # Inferência
-        img_np = np.array(img_recorte)
-        img_proc = preprocessar_imagem_rgb(img_np)
-        probs = modelo.predict(np.expand_dims(img_proc, axis=0), verbose=0)[0]
-
-        idx_pred = int(np.argmax(probs))
-        confianca = float(probs[idx_pred]) * 100.0
-        classe_pred = NOMES_CLASSES[idx_pred]
-
-        # 1. Visualização Lado a Lado (Original vs ROI Analisada)
-        with st.container(border=True):
-            st.markdown('<div class="section-tag">1 · Inspeção Visual Comparativa</div>', unsafe_allow_html=True)
-            if zoom > 1.0 or contraste != 1.0:
-                im1, im2 = st.columns(2)
-                with im1:
-                    st.image(imagem_original, caption=f"Original ({larg}×{alt} px)", use_container_width=True)
-                with im2:
-                    st.image(
-                        img_recorte,
-                        caption=f"Entrada da Rede (Zoom {zoom:.1f}× | Contraste {contraste:.1f})",
-                        use_container_width=True,
-                    )
-            else:
-                st.image(imagem_original, caption=f"Superfície Submetida ({larg}×{alt} px)", use_container_width=True)
-
-        # 2. Ficha de Veredicto e Probabilidades Customizadas
-        with st.container(border=True):
-            st.markdown('<div class="section-tag">2 · Diagnóstico Automatizado</div>', unsafe_allow_html=True)
-
-            if confianca < limiar:
-                st.markdown(
-                    f"""
-                    <div class="warning-box">
-                        <strong>Confiança abaixo do limiar definido ({confianca:.1f}% &lt; {limiar}%):</strong>
-                        Recomenda-se aproximar o enquadramento (Zoom) sobre a patologia ou validar presencialmente.
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-
-            st.markdown(
-                f"""
-                <div class="verdict-panel">
-                    <div class="verdict-code">Classificação Principal · Código C{idx_pred}</div>
-                    <div class="verdict-name">{classe_pred}</div>
-                    <div class="verdict-stats">
-                        Confiança: {confianca:.2f}% &nbsp;|&nbsp; Zoom: {zoom:.1f}× &nbsp;|&nbsp; Contraste: {contraste:.1f}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            # Barras de probabilidade ordenadas em HTML/CSS puro
-            ordem = np.argsort(probs)[::-1]
-            html_bars = ""
-            for rank, idx in enumerate(ordem):
-                p_val = float(probs[idx]) * 100.0
-                classe_css = "prob-fill-top" if rank == 0 else "prob-fill-other"
-                html_bars += f"""
-                <div class="prob-row">
-                    <div class="prob-header">
-                        <span class="prob-label">C{idx} · {NOMES_CLASSES[idx]}</span>
-                        <span class="prob-val">{p_val:.2f}%</span>
-                    </div>
-                    <div class="prob-track">
-                        <div class="{classe_css}" style="width: {min(p_val, 100.0):.1f}%;"></div>
-                    </div>
-                </div>
-                """
-            st.markdown(html_bars, unsafe_allow_html=True)
-
-            st.markdown(
-                f"""
-                <div class="prescription-box">
-                    <strong>Recomendação de Intervenção:</strong> {PARECERES_TECNICOS[idx_pred]}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-        # Guardar no registo da sessão
-        novo_reg = {
-            "Hora": datetime.now().strftime("%H:%M:%S"),
-            "Amostra": nome_ficheiro,
-            "Zoom": f"{zoom:.1f}x",
-            "Diagnóstico": f"C{idx_pred} - {classe_pred}",
-            "Confiança (%)": round(confianca, 2),
-        }
-        if not st.session_state.registos_peritagem or (
-            st.session_state.registos_peritagem[0]["Amostra"] != novo_reg["Amostra"]
-            or st.session_state.registos_peritagem[0]["Zoom"] != novo_reg["Zoom"]
-            or st.session_state.registos_peritagem[0]["Diagnóstico"] != novo_reg["Diagnóstico"]
-        ):
-            st.session_state.registos_peritagem.insert(0, novo_reg)
-
-        # 3. Caderno de Registos e Exportação CSV
-        with st.container(border=True):
-            c_h1, c_h2 = st.columns([2, 1])
-            with c_h1:
-                st.markdown('<div class="section-tag">3 · Registo de Ensaios da Sessão</div>', unsafe_allow_html=True)
-            df_hist = pd.DataFrame(st.session_state.registos_peritagem)
-            with c_h2:
-                st.download_button(
-                    "Exportar Relatório (.CSV)",
-                    data=df_hist.to_csv(index=False).encode("utf-8"),
-                    file_name="relatorio_inspecao_homecheck.csv",
-                    mime="text/csv",
+            sub1, sub2 = st.columns(2)
+            with sub1:
+                st.image(imagem_original, caption="Original Submetida", use_container_width=True)
+            with sub2:
+                st.image(
+                    imagem_analisar,
+                    caption=f"Região Focada (Zoom {zoom:.1f}x)",
                     use_container_width=True,
                 )
-            st.dataframe(df_hist, use_container_width=True, hide_index=True)
-
-    else:
-        with st.container(border=True):
-            st.markdown(
-                """
-                <div style="padding: 5.5rem 2rem; text-align: center;">
-                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #B45309; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem;">
-                        Aguardar Amostra
-                    </div>
-                    <div style="font-family: 'Fraunces', Georgia, serif; font-size: 1.5rem; font-weight: 600; color: #18181B; margin-bottom: 0.5rem;">
-                        Bancada de Peritagem Pronta
-                    </div>
-                    <p style="font-size: 0.9rem; color: #52525B; max-width: 440px; margin: 0 auto;">
-                        Submeta uma fotografia de fachada, parede ou elemento estrutural no painel à esquerda para obter a classificação e distribuição de probabilidades.
-                    </p>
-                </div>
-                """,
-                unsafe_allow_html=True,
+        else:
+            st.image(
+                imagem_original,
+                caption=f"Original ({largura}×{altura} px)",
+                use_container_width=True,
             )
+
+    with col_res:
+        # REQUISITO (iv): CLASSE PREVISTA E PROBABILIDADES ASSOCIADAS
+        st.subheader("📊 Diagnóstico do Modelo")
+
+        st.markdown(
+            f"""
+            <div class="diag-card">
+                <div class="diag-label">Patologia Identificada</div>
+                <div class="diag-value">C{idx_pred} — {classe_pred}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        m1, m2 = st.columns(2)
+        m1.metric("Grau de Confiança", f"{confianca:.2f}%")
+        m2.metric("Fator de Zoom Aplicado", f"{zoom:.1f}x")
+
+        st.progress(min(int(round(confianca)), 100))
+
+        st.info(f"**Nota Técnica:** {DESCRICOES_TECNICAS[idx_pred]}")
+
+        df_probs = pd.DataFrame(
+            {
+                "Patologia": [f"C{i} - {NOMES_CLASSES[i]}" for i in range(len(probs))],
+                "Confiança (%)": [round(float(p) * 100, 2) for p in probs],
+            }
+        ).sort_values("Confiança (%)", ascending=True)
+
+        st.markdown("**Distribuição de Probabilidades por Classe:**")
+        st.bar_chart(df_probs.set_index("Patologia"), horizontal=True, color="#FF6B00")
+
+    # Registar no histórico da sessão (para testes sucessivos - Requisito v)
+    registo = f"{nome_origem} (Zoom {zoom:.1f}x) → C{idx_pred} - {classe_pred} ({confianca:.1f}%)"
+    if not st.session_state.historico or st.session_state.historico[0] != registo:
+        st.session_state.historico.insert(0, registo)
+        st.session_state.historico = st.session_state.historico[:5]
+
+    if st.session_state.historico:
+        with st.expander("🕒 Histórico Recente desta Sessão"):
+            for item in st.session_state.historico:
+                st.write(f"• {item}")
+
+else:
+    st.info(
+        "👆 Utilize os separadores acima para carregar uma fotografia ou ativar a câmara e iniciar a inspeção."
+    )
