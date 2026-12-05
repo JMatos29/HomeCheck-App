@@ -9,76 +9,154 @@ from config_utils import NOMES_CLASSES, preprocessar_imagem_rgb
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
-    page_title="HomeCheck AI | Inspeção de Patologias em Edifícios",
-    page_icon="🏗️",
+    page_title="HomeCheck | Inspeção Técnica de Edifícios",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
-# --- ESTILO VISUAL PERSONALIZADO (CSS) ---
+# --- CSS PARA ESTRUTURA DE WEBSITE REALISTA (SAAS / ENGENHARIA) ---
 st.markdown(
     """
     <style>
-    /* Fundo e tipografia geral */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Fundo geral limpo de aplicação web */
     .stApp {
-        background-color: #0E1117;
-        color: #F0F2F6;
+        background-color: #F4F6F9;
+        color: #1E293B;
     }
-    /* Banner Principal */
-    .hero-banner {
-        background: linear-gradient(135deg, #1E2530 0%, #141923 100%);
-        border-left: 6px solid #FF6B00;
-        padding: 1.5rem 2rem;
-        border-radius: 10px;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+
+    /* Esconder elementos padrão do Streamlit que denunciam template */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header[data-testid="stHeader"] {
+        background: transparent;
     }
-    .hero-title {
-        font-size: 2rem;
-        font-weight: 800;
+
+    /* Barra de navegação superior (Navbar) */
+    .navbar {
+        background-color: #FFFFFF;
+        border-bottom: 1px solid #E2E8F0;
+        padding: 1rem 2rem;
+        margin: -3rem -4rem 2rem -4rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .nav-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .nav-logo {
+        background-color: #0F172A;
         color: #FFFFFF;
-        margin: 0;
-        letter-spacing: -0.5px;
-    }
-    .hero-subtitle {
+        font-weight: 700;
         font-size: 0.95rem;
-        color: #A3B1C6;
-        margin-top: 0.3rem;
+        padding: 6px 10px;
+        border-radius: 6px;
+        letter-spacing: 0.5px;
     }
-    /* Cartão de Diagnóstico */
-    .diag-card {
-        background-color: #161B22;
-        border: 1px solid #30363D;
-        border-top: 4px solid #FF6B00;
-        border-radius: 10px;
-        padding: 1.2rem 1.5rem;
+    .nav-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #0F172A;
+    }
+    .nav-subtitle {
+        font-size: 0.85rem;
+        color: #64748B;
+        border-left: 1px solid #CBD5E1;
+        padding-left: 12px;
+    }
+    .nav-badge {
+        background-color: #F1F5F9;
+        color: #334155;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 20px;
+        border: 1px solid #E2E8F0;
+    }
+
+    /* Cartões brancos estruturados */
+    .web-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 8px;
+        padding: 1.5rem;
+        margin-bottom: 1.25rem;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+    .card-header {
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748B;
+        margin-bottom: 0.75rem;
+        border-bottom: 1px solid #F1F5F9;
+        padding-bottom: 0.5rem;
+    }
+
+    /* Caixa de resultado principal */
+    .result-box {
+        background-color: #F8FAFC;
+        border-left: 4px solid #0284C7;
+        border-top: 1px solid #E2E8F0;
+        border-right: 1px solid #E2E8F0;
+        border-bottom: 1px solid #E2E8F0;
+        border-radius: 6px;
+        padding: 1.25rem;
         margin-bottom: 1rem;
     }
-    .diag-label {
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 1px;
-        color: #8B949E;
-        margin-bottom: 0.2rem;
-    }
-    .diag-value {
-        font-size: 1.5rem;
+    .result-title {
+        font-size: 1.35rem;
         font-weight: 700;
-        color: #FF8C33;
+        color: #0F172A;
+        margin: 0.25rem 0;
+    }
+    .result-meta {
+        font-size: 0.85rem;
+        color: #475569;
+    }
+    .tech-note {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 6px;
+        padding: 0.9rem 1rem;
+        font-size: 0.88rem;
+        color: #334155;
+        line-height: 1.5;
+        margin-top: 0.75rem;
+    }
+
+    /* Rodapé discreto */
+    .web-footer {
+        margin-top: 3rem;
+        padding-top: 1rem;
+        border-top: 1px solid #E2E8F0;
+        font-size: 0.8rem;
+        color: #94A3B8;
+        display: flex;
+        justify-content: space-between;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-# --- RECOMENDAÇÕES TÉCNICAS POR CLASSE (VALOR ACRESCENTADO NA DEFESA) ---
 DESCRICOES_TECNICAS = {
-    0: "Perda de aderência do revestimento/reboco. Recomenda-se picagem da zona solta e regularização com argamassa compatível.",
-    1: "Oxidação de elementos metálicos ou armaduras expostas. Requer limpeza mecânica, aplicação de conversor/inibidor de corrosão e proteção.",
-    2: "Fendilhação estrutural ou de alvenaria com abertura significativa. Aconselha-se monitorização e selagem com mastique elástico ou agrafagem.",
-    3: "Cavidade ou perfuração localizada na alvenaria. Necessário preenchimento estrutural e refechamento do acabamento superficial.",
-    4: "Presença de infiltração ou humidade ascendente/condensação. Identificar a origem da água antes de aplicar revestimento respirável.",
-    5: "Microfissuração superficial (retração do reboco ou pintura). Tratamento estético com tinta elastomérica após preparação da base.",
+    0: "Perda de aderência do revestimento ou reboco. Recomenda-se sondagem acústica, remoção do material solto e regularização com argamassa compatível.",
+    1: "Oxidação de elementos metálicos ou armaduras expostas. Requer limpeza mecânica até ao metal são, aplicação de inibidor de corrosão e proteção.",
+    2: "Fendilhação com abertura significativa na alvenaria ou revestimento. Aconselha-se monitorização da evolução e selagem flexível ou agrafagem.",
+    3: "Cavidade ou perfuração localizada no suporte. Necessário preenchimento estrutural e refechamento do acabamento superficial.",
+    4: "Mancha de humidade por infiltração, ascensão capilar ou condensação. Identificar e eliminar a origem da água antes da reabilitação do acabamento.",
+    5: "Microfissuração superficial associada a retração do reboco ou pintura. Tratamento com limpeza da superfície e esquema de pintura elastomérica.",
 }
 
 
@@ -98,97 +176,90 @@ modelo, meta = carregar_modelo()
 if "historico" not in st.session_state:
     st.session_state.historico = []
 
-# --- BARRA LATERAL (ESPECIFICAÇÕES DO SISTEMA) ---
-with st.sidebar:
-    st.markdown("### 🏗️ HomeCheck AI")
-    st.caption("Sistema Inteligente de Inspeção Visual de Edifícios — IC 26/27 (ISEC)")
-    st.markdown("---")
-
-    st.markdown("**⚙️ Arquitetura do Classificador**")
-    st.markdown(
-        f"""
-        - **Base Pré-treinada:** `{meta.get('arquitetura_base', 'MobileNetV2 (ImageNet)')}`
-        - **Otimização Topo:** `{meta.get('melhor_algoritmo', 'Swarm Intelligence')}`
-        - **Input da Rede:** `{meta.get('img_size', [128, 128])[0]}×{meta.get('img_size', [128, 128])[1]} px`
-        """
-    )
-
-    st.markdown("---")
-    st.markdown("**📋 Catálogo de Patologias (6 Classes)**")
-    for k, v in NOMES_CLASSES.items():
-        st.markdown(f"- **C{k}:** {v}")
-
-# --- CABEÇALHO PRINCIPAL ---
+# --- BARRA DE NAVEGAÇÃO SUPERIOR ---
 st.markdown(
     """
-    <div class="hero-banner">
-        <div class="hero-title">🏗️ HomeCheck AI — Inspeção de Patologias</div>
-        <div class="hero-subtitle">
-            Análise automática de defeitos construtivos em tempo real por Transfer Learning (MobileNetV2)
+    <div class="navbar">
+        <div class="nav-brand">
+            <span class="nav-logo">HC</span>
+            <span class="nav-title">HomeCheck</span>
+            <span class="nav-subtitle">Plataforma de Inspeção e Diagnóstico de Edifícios</span>
         </div>
+        <div class="nav-badge">Motor: MobileNetV2 · 128×128 px</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# --- REQUISITO (i): SUBMISSÃO VIA FICHEIRO OU CÂMARA ---
-tab_upload, tab_camara = st.tabs(["📁 Carregar Fotografia", "📷 Capturar via Câmara"])
+# --- SECÇÃO DE SUBMISSÃO (UPLOAD OU CÂMARA) ---
+st.markdown('<div class="web-card">', unsafe_allow_html=True)
+st.markdown('<div class="card-header">1. Aquisição de Imagem da Superfície</div>', unsafe_allow_html=True)
+
+modo_entrada = st.radio(
+    "Método de aquisição:",
+    ["Carregar fotografia do dispositivo", "Capturar em tempo real com câmara"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
 
 imagem_original = None
 nome_origem = "Imagem"
 
-with tab_upload:
+if modo_entrada == "Carregar fotografia do dispositivo":
     ficheiro = st.file_uploader(
-        "Arraste ou selecione uma imagem da superfície a inspecionar (JPG, PNG, BMP)",
+        "Selecione um ficheiro de imagem (JPG, PNG, BMP)",
         type=["jpg", "jpeg", "png", "bmp"],
     )
     if ficheiro is not None:
         imagem_original = Image.open(ficheiro).convert("RGB")
         nome_origem = ficheiro.name
-
-with tab_camara:
-    foto_camara = st.camera_input("Aponte a câmara para a zona com defeito e capture")
+else:
+    foto_camara = st.camera_input("Enquadre a zona a inspecionar e efetue a captura")
     if foto_camara is not None:
         imagem_original = Image.open(foto_camara).convert("RGB")
         nome_origem = "Captura_Camara"
 
-# --- ÁREA DE ANÁLISE E DIAGNÓSTICO ---
+st.markdown("</div>", unsafe_allow_html=True)
+
+# --- ÁREA DE ANÁLISE ---
 if imagem_original is not None:
-    st.markdown("---")
-
-    # Controlo de Zoom / Enquadramento Interativo
-    with st.expander("🔍 Ajustar Zoom e Enquadramento da Região de Interesse (ROI)", expanded=True):
-        c_z1, c_z2, c_z3 = st.columns(3)
-        with c_z1:
-            zoom = st.slider(
-                "Nível de Zoom",
-                min_value=1.0,
-                max_value=3.0,
-                value=1.0,
-                step=0.1,
-                help="Aumente o zoom para focar diretamente no defeito e excluir parede envolvente.",
-            )
-        with c_z2:
-            pan_x = st.slider(
-                "Deslocamento Horizontal (%)",
-                min_value=-50,
-                max_value=50,
-                value=0,
-                step=5,
-                disabled=(zoom == 1.0),
-            )
-        with c_z3:
-            pan_y = st.slider(
-                "Deslocamento Vertical (%)",
-                min_value=-50,
-                max_value=50,
-                value=0,
-                step=5,
-                disabled=(zoom == 1.0),
-            )
-
-    # Aplicar recorte (Zoom + Pan) se zoom > 1.0
     largura, altura = imagem_original.size
+
+    # Controlos de enquadramento e zoom
+    st.markdown('<div class="web-card">', unsafe_allow_html=True)
+    st.markdown('<div class="card-header">2. Enquadramento e Região de Interesse (Zoom)</div>', unsafe_allow_html=True)
+
+    c_z1, c_z2, c_z3 = st.columns(3)
+    with c_z1:
+        zoom = st.slider(
+            "Ampliação (Zoom)",
+            min_value=1.0,
+            max_value=3.0,
+            value=1.0,
+            step=0.1,
+            help="Permite aproximar a zona afetada para reduzir o ruído da parede envolvente.",
+        )
+    with c_z2:
+        pan_x = st.slider(
+            "Ajuste Horizontal (%)",
+            min_value=-50,
+            max_value=50,
+            value=0,
+            step=5,
+            disabled=(zoom == 1.0),
+        )
+    with c_z3:
+        pan_y = st.slider(
+            "Ajuste Vertical (%)",
+            min_value=-50,
+            max_value=50,
+            value=0,
+            step=5,
+            disabled=(zoom == 1.0),
+        )
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    # Cálculo do recorte
     if zoom > 1.0:
         nova_larg = int(largura / zoom)
         nova_alt = int(altura / zoom)
@@ -207,7 +278,7 @@ if imagem_original is not None:
     else:
         imagem_analisar = imagem_original
 
-    # REQUISITO (iii): EXECUÇÃO DA CLASSIFICAÇÃO COM O MODELO GUARDADO
+    # Inferência
     img_np = np.array(imagem_analisar)
     img_proc = preprocessar_imagem_rgb(img_np)
     batch_input = np.expand_dims(img_proc, axis=0)
@@ -217,73 +288,99 @@ if imagem_original is not None:
     confianca = float(probs[idx_pred]) * 100.0
     classe_pred = NOMES_CLASSES[idx_pred]
 
-    # Layout em 2 colunas: Visualização vs. Diagnóstico
-    col_img, col_res = st.columns([1.05, 1.15], gap="large")
+    # Layout principal: Visualização à esquerda, Relatório Técnico à direita
+    col_esq, col_dir = st.columns([1, 1.15], gap="medium")
 
-    with col_img:
-        # REQUISITO (ii): APRESENTAR A IMAGEM SUBMETIDA
-        st.subheader("🖼️ Imagem Analisada")
+    with col_esq:
+        st.markdown('<div class="web-card">', unsafe_allow_html=True)
+        st.markdown('<div class="card-header">3. Registo Visual</div>', unsafe_allow_html=True)
         if zoom > 1.0:
-            sub1, sub2 = st.columns(2)
-            with sub1:
-                st.image(imagem_original, caption="Original Submetida", use_container_width=True)
-            with sub2:
-                st.image(
-                    imagem_analisar,
-                    caption=f"Região Focada (Zoom {zoom:.1f}x)",
-                    use_container_width=True,
-                )
+            v1, v2 = st.columns(2)
+            with v1:
+                st.image(imagem_original, caption=f"Original ({largura}×{altura} px)", use_container_width=True)
+            with v2:
+                st.image(imagem_analisar, caption=f"Área Analisada (Zoom {zoom:.1f}×)", use_container_width=True)
         else:
-            st.image(
-                imagem_original,
-                caption=f"Original ({largura}×{altura} px)",
-                use_container_width=True,
-            )
+            st.image(imagem_original, caption=f"Imagem submetida ({largura}×{altura} px)", use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    with col_res:
-        # REQUISITO (iv): CLASSE PREVISTA E PROBABILIDADES ASSOCIADAS
-        st.subheader("📊 Diagnóstico do Modelo")
+    with col_dir:
+        st.markdown('<div class="web-card">', unsafe_allow_html=True)
+        st.markdown('<div class="card-header">4. Resultado da Classificação</div>', unsafe_allow_html=True)
 
         st.markdown(
             f"""
-            <div class="diag-card">
-                <div class="diag-label">Patologia Identificada</div>
-                <div class="diag-value">C{idx_pred} — {classe_pred}</div>
+            <div class="result-box">
+                <div class="result-meta">Patologia Detetada (Classe C{idx_pred})</div>
+                <div class="result-title">{classe_pred}</div>
+                <div class="result-meta">Nível de confiança: <strong>{confianca:.2f}%</strong> · Ampliação: {zoom:.1f}×</div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        m1, m2 = st.columns(2)
-        m1.metric("Grau de Confiança", f"{confianca:.2f}%")
-        m2.metric("Fator de Zoom Aplicado", f"{zoom:.1f}x")
+        st.markdown(
+            f"""
+            <div class="tech-note">
+                <strong>Parecer técnico preliminar:</strong><br>
+                {DESCRICOES_TECNICAS[idx_pred]}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        st.progress(min(int(round(confianca)), 100))
-
-        st.info(f"**Nota Técnica:** {DESCRICOES_TECNICAS[idx_pred]}")
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown("**Distribuição de probabilidades por classe:**")
 
         df_probs = pd.DataFrame(
             {
-                "Patologia": [f"C{i} - {NOMES_CLASSES[i]}" for i in range(len(probs))],
-                "Confiança (%)": [round(float(p) * 100, 2) for p in probs],
+                "Classe": [f"C{i} · {NOMES_CLASSES[i]}" for i in range(len(probs))],
+                "Probabilidade (%)": [round(float(p) * 100, 2) for p in probs],
             }
-        ).sort_values("Confiança (%)", ascending=True)
+        ).sort_values("Probabilidade (%)", ascending=True)
 
-        st.markdown("**Distribuição de Probabilidades por Classe:**")
-        st.bar_chart(df_probs.set_index("Patologia"), horizontal=True, color="#FF6B00")
+        st.bar_chart(df_probs.set_index("Classe"), horizontal=True, color="#0284C7")
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    # Registar no histórico da sessão (para testes sucessivos - Requisito v)
-    registo = f"{nome_origem} (Zoom {zoom:.1f}x) → C{idx_pred} - {classe_pred} ({confianca:.1f}%)"
+    # Registo de histórico da sessão
+    registo = {
+        "Ficheiro": nome_origem,
+        "Zoom": f"{zoom:.1f}×",
+        "Classe Prevista": f"C{idx_pred} · {classe_pred}",
+        "Confiança": f"{confianca:.2f}%",
+    }
     if not st.session_state.historico or st.session_state.historico[0] != registo:
         st.session_state.historico.insert(0, registo)
-        st.session_state.historico = st.session_state.historico[:5]
+        st.session_state.historico = st.session_state.historico[:6]
 
     if st.session_state.historico:
-        with st.expander("🕒 Histórico Recente desta Sessão"):
-            for item in st.session_state.historico:
-                st.write(f"• {item}")
+        st.markdown('<div class="web-card">', unsafe_allow_html=True)
+        st.markdown('<div class="card-header">Histórico de Inspeções na Sessão</div>', unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame(st.session_state.historico), use_container_width=True, hide_index=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
 else:
-    st.info(
-        "👆 Utilize os separadores acima para carregar uma fotografia ou ativar a câmara e iniciar a inspeção."
+    st.markdown(
+        """
+        <div class="web-card" style="text-align: center; padding: 3rem 1.5rem; color: #64748B;">
+            <p style="font-size: 1rem; font-weight: 500; color: #334155; margin-bottom: 0.3rem;">
+                Nenhuma imagem selecionada para análise
+            </p>
+            <p style="font-size: 0.88rem; margin: 0;">
+                Carregue uma fotografia de uma superfície ou utilize a câmara acima para iniciar a classificação.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
+
+# --- RODAPÉ ---
+st.markdown(
+    """
+    <div class="web-footer">
+        <span>HomeCheck · Sistema de Apoio à Inspeção de Edifícios</span>
+        <span>Inteligência Computacional · ISEC / IPC (2026/2027)</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
