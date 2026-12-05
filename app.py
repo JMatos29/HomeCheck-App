@@ -1,403 +1,369 @@
+"""
+Web App – Deteção de patologias em edifícios (Projeto IC · Fase III)
+
+Classificador de imagens baseado em transfer learning (MobileNetV2 / ImageNet).
+O pré-processamento é o MESMO usado no treino (config_utils.preprocessar_imagem_rgb).
+"""
+import hashlib
 import json
+import os
+from datetime import datetime
+from html import escape
+
 import numpy as np
 import pandas as pd
 import streamlit as st
-import tensorflow as tf
-from PIL import Image
+from PIL import Image, ImageOps
 
-from config_utils import NOMES_CLASSES, preprocessar_imagem_rgb
+import config_utils as cu
 
-# --- CONFIGURAÇÃO DA PÁGINA ---
-st.set_page_config(
-    page_title="HomeCheck | Inspeção Técnica de Edifícios",
-    layout="wide",
-    initial_sidebar_state="collapsed",
-)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "modelo_edificios_final.keras")
+ARTEFACTOS_PATH = os.path.join(BASE_DIR, "artefactos_modelo.json")
+CONF_MATRIX_IMG = os.path.join(BASE_DIR, "matriz_confusao.png")  # opcional
 
-# --- CSS PARA WEBSITE REALISTA (COM CONTRASTE 100% LEGÍVEL) ---
-st.markdown(
-    """
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+# Abaixo deste valor a app avisa que a previsão é pouco fiável.
+LIMIAR_CONFIANCA = 0.50
 
-    html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-
-    /* Fundo geral claro */
-    .stApp {
-        background-color: #F4F6F9 !important;
-        color: #1E293B !important;
-    }
-
-    /* Forçar texto escuro em todos os widgets nativos (Radio, Uploader, Sliders) */
-    .stRadio label, .stRadio p, .stFileUploader label, .stFileUploader p,
-    .stSlider label, .stSlider p, div[data-testid="stMarkdownContainer"] p {
-        color: #1E293B !important;
-    }
-
-    /* Estilizar a caixa do File Uploader para tema claro */
-    section[data-testid="stFileUploaderDropzone"] {
-        background-color: #F8FAFC !important;
-        border: 1.5px dashed #CBD5E1 !important;
-        color: #334155 !important;
-    }
-    section[data-testid="stFileUploaderDropzone"] span,
-    section[data-testid="stFileUploaderDropzone"] small {
-        color: #475569 !important;
-    }
-    section[data-testid="stFileUploaderDropzone"] button {
-        background-color: #0F172A !important;
-        color: #FFFFFF !important;
-        border: none !important;
-    }
-
-    /* Estilizar os containers nativos com borda como cartões brancos */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #FFFFFF !important;
-        border: 1px solid #E2E8F0 !important;
-        border-radius: 10px !important;
-        padding: 0.75rem 1rem !important;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-        margin-bottom: 1rem !important;
-    }
-
-    /* Esconder menus padrão do Streamlit */
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-    header[data-testid="stHeader"] {
-        background: transparent !important;
-    }
-
-    /* Barra de navegação superior (Navbar) */
-    .navbar {
-        background-color: #FFFFFF;
-        border-bottom: 1px solid #E2E8F0;
-        padding: 1rem 2rem;
-        margin: -3rem -4rem 1.75rem -4rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-    }
-    .nav-brand {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-    }
-    .nav-logo {
-        background-color: #0F172A;
-        color: #FFFFFF;
-        font-weight: 700;
-        font-size: 0.95rem;
-        padding: 6px 10px;
-        border-radius: 6px;
-        letter-spacing: 0.5px;
-    }
-    .nav-title {
-        font-size: 1.15rem;
-        font-weight: 700;
-        color: #0F172A;
-    }
-    .nav-subtitle {
-        font-size: 0.85rem;
-        color: #64748B;
-        border-left: 1px solid #CBD5E1;
-        padding-left: 12px;
-    }
-    .nav-badge {
-        background-color: #F1F5F9;
-        color: #334155;
-        font-size: 0.78rem;
-        font-weight: 600;
-        padding: 5px 12px;
-        border-radius: 20px;
-        border: 1px solid #E2E8F0;
-    }
-
-    .card-header {
-        font-size: 0.82rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #475569;
-        margin-bottom: 0.75rem;
-        border-bottom: 1px solid #F1F5F9;
-        padding-bottom: 0.45rem;
-    }
-
-    /* Caixa de resultado principal */
-    .result-box {
-        background-color: #F8FAFC;
-        border-left: 4px solid #0284C7;
-        border-top: 1px solid #E2E8F0;
-        border-right: 1px solid #E2E8F0;
-        border-bottom: 1px solid #E2E8F0;
-        border-radius: 6px;
-        padding: 1.15rem;
-        margin-bottom: 0.9rem;
-    }
-    .result-title {
-        font-size: 1.35rem;
-        font-weight: 700;
-        color: #0F172A;
-        margin: 0.2rem 0;
-    }
-    .result-meta {
-        font-size: 0.85rem;
-        color: #475569;
-    }
-    .tech-note {
-        background-color: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 6px;
-        padding: 0.9rem 1rem;
-        font-size: 0.88rem;
-        color: #334155;
-        line-height: 1.5;
-    }
-
-    /* Rodapé */
-    .web-footer {
-        margin-top: 2.5rem;
-        padding-top: 1rem;
-        border-top: 1px solid #E2E8F0;
-        font-size: 0.8rem;
-        color: #64748B;
-        display: flex;
-        justify-content: space-between;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-DESCRICOES_TECNICAS = {
-    0: "Perda de aderência do revestimento ou reboco. Recomenda-se sondagem acústica, remoção do material solto e regularização com argamassa compatível.",
-    1: "Oxidação de elementos metálicos ou armaduras expostas. Requer limpeza mecânica até ao metal são, aplicação de inibidor de corrosão e proteção.",
-    2: "Fendilhação com abertura significativa na alvenaria ou revestimento. Aconselha-se monitorização da evolução e selagem flexível ou agrafagem.",
-    3: "Cavidade ou perfuração localizada no suporte. Necessário preenchimento estrutural e refechamento do acabamento superficial.",
-    4: "Mancha de humidade por infiltração, ascensão capilar ou condensação. Identificar e eliminar a origem da água antes da reabilitação do acabamento.",
-    5: "Microfissuração superficial associada a retração do reboco ou pintura. Tratamento com limpeza da superfície e esquema de pintura elastomérica.",
+# Informação de apoio por classe (indicativa, não substitui inspeção técnica).
+INFO_CLASSES = {
+    0: ("Elevada",
+        "Perda de revestimento ou betão com risco de queda de fragmentos.",
+        "Isolar a zona, remover material solto e avaliar a causa (infiltração, corrosão de armaduras)."),
+    1: ("Média a elevada",
+        "Oxidação em elementos metálicos ou armaduras expostas.",
+        "Tratar e proteger a superfície; verificar se há perda de secção do metal."),
+    2: ("Elevada",
+        "Fendas de abertura significativa, possivelmente de origem estrutural.",
+        "Pedir inspeção técnica e monitorizar a evolução da abertura (fissurómetro)."),
+    3: ("Média",
+        "Cavidades ou falhas de material na superfície da parede.",
+        "Reparar com argamassa adequada e confirmar que não há infiltração associada."),
+    4: ("Média",
+        "Manchas e degradação associadas a água (infiltração, capilaridade, condensação).",
+        "Identificar e eliminar a fonte de água antes de reparar o revestimento."),
+    5: ("Baixa a média",
+        "Fissuras finas, normalmente superficiais ou de retração.",
+        "Acompanhar ao longo do tempo e selar se houver progressão."),
 }
 
+st.set_page_config(
+    page_title="Inspeção de Edifícios · Classificador",
+    page_icon="🏗️",
+    layout="wide",
+)
 
-@st.cache_resource
-def carregar_modelo():
-    modelo = tf.keras.models.load_model("modelo_edificios_final.keras")
-    try:
-        with open("artefactos_modelo.json", "r", encoding="utf-8") as f:
-            meta = json.load(f)
-    except Exception:
-        meta = {}
-    return modelo, meta
-
-
-modelo, meta = carregar_modelo()
-
-if "historico" not in st.session_state:
-    st.session_state.historico = []
-
-# --- BARRA DE NAVEGAÇÃO SUPERIOR ---
+# ----------------------------------------------------------------------------
+# Estilo
+# ----------------------------------------------------------------------------
 st.markdown(
     """
-    <div class="navbar">
-        <div class="nav-brand">
-            <span class="nav-logo">HC</span>
-            <span class="nav-title">HomeCheck</span>
-            <span class="nav-subtitle">Plataforma de Inspeção e Diagnóstico de Edifícios</span>
-        </div>
-        <div class="nav-badge">Motor: MobileNetV2 · 128×128 px</div>
-    </div>
-    """,
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Public+Sans:wght@400;500;600&display=swap');
+
+html, body, [class*="st-"], .stMarkdown { font-family: 'Public Sans', sans-serif; }
+h1, h2, h3, .titulo { font-family: 'Archivo', sans-serif !important; letter-spacing: -0.01em; }
+
+.block-container { padding-top: 2.2rem; max-width: 1180px; }
+
+.cabecalho { border-left: 6px solid #1F4E79; padding: .2rem 0 .2rem 1rem; margin-bottom: 1.2rem; }
+.cabecalho h1 { font-size: 2.1rem; font-weight: 800; margin: 0; color: #14212B; }
+.cabecalho p { margin: .25rem 0 0 0; color: #4B5B66; font-size: 1rem; max-width: 62ch; }
+
+.resultado { background: #FFFFFF; border: 1px solid #D5DCE0; border-radius: 6px; padding: 1.1rem 1.3rem; }
+.resultado .classe { font-family: 'Archivo', sans-serif; font-weight: 800; font-size: 1.6rem; color: #14212B; line-height: 1.15; }
+.resultado .conf { color: #4B5B66; margin-top: .2rem; font-size: .95rem; }
+.selo { display: inline-block; font-size: .78rem; font-weight: 600; padding: .15rem .55rem; border-radius: 3px; margin-left: .5rem; vertical-align: middle; }
+.selo.ok { background: #DCEBDD; color: #1E5B2A; }
+.selo.baixa { background: #FBE9B7; color: #6B4A00; }
+
+.barra { margin: .5rem 0; }
+.barra .linha { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: .15rem; color: #26343E; }
+.barra .linha.topo { font-weight: 600; color: #14212B; }
+.barra .trilho { background: #E4E9EC; height: 9px; border-radius: 2px; overflow: hidden; }
+.barra .preenche { background: #9FB3C1; height: 100%; }
+.barra .preenche.topo { background: #1F4E79; }
+
+.nota { background: #EEF2F4; border-radius: 4px; padding: .7rem .9rem; font-size: .9rem; color: #26343E; margin-top: .9rem; }
+.nota b { color: #14212B; }
+
+.metrica { background: #FFFFFF; border: 1px solid #D5DCE0; border-radius: 6px; padding: .8rem 1rem; }
+.metrica .valor { font-family: 'Archivo', sans-serif; font-weight: 800; font-size: 1.7rem; color: #1F4E79; }
+.metrica .nome { color: #4B5B66; font-size: .85rem; }
+
+button[kind="primary"] { font-weight: 600; }
+:focus-visible { outline: 3px solid #E0A100 !important; outline-offset: 2px; }
+</style>
+""",
     unsafe_allow_html=True,
 )
 
-# --- SECÇÃO 1: AQUISIÇÃO DE IMAGEM ---
-with st.container(border=True):
-    st.markdown('<div class="card-header">1. Aquisição de Imagem da Superfície</div>', unsafe_allow_html=True)
 
-    modo_entrada = st.radio(
-        "Método de aquisição:",
-        ["Carregar fotografia do dispositivo", "Capturar em tempo real com câmara"],
+# ----------------------------------------------------------------------------
+# Modelo e artefactos
+# ----------------------------------------------------------------------------
+@st.cache_resource(show_spinner="A carregar o modelo…")
+def carregar_modelo():
+    import tensorflow as tf
+
+    return tf.keras.models.load_model(MODEL_PATH, compile=False)
+
+
+@st.cache_data
+def carregar_artefactos():
+    with open(ARTEFACTOS_PATH, encoding="utf-8") as f:
+        art = json.load(f)
+    nomes = {int(k): v for k, v in art.get("nomes_classes", {}).items()} or cu.NOMES_CLASSES
+    return art, nomes
+
+
+def prever(modelo, imagem_pil):
+    """Devolve o vetor de probabilidades (n_classes,) para uma imagem PIL."""
+    imagem_pil = ImageOps.exif_transpose(imagem_pil).convert("RGB")
+    x = cu.preprocessar_imagem_rgb(np.array(imagem_pil))  # resize + MobileNetV2 [-1, 1]
+    probs = modelo.predict(x[None, ...], verbose=0)[0]
+    return np.asarray(probs, dtype="float64")
+
+
+# ----------------------------------------------------------------------------
+# Componentes visuais
+# ----------------------------------------------------------------------------
+def barras_probabilidades(probs, nomes):
+    ordem = np.argsort(probs)[::-1]
+    html = []
+    for pos, i in enumerate(ordem):
+        topo = " topo" if pos == 0 else ""
+        pct = probs[i] * 100
+        html.append(
+            f'<div class="barra"><div class="linha{topo}"><span>{escape(nomes[int(i)])}</span>'
+            f"<span>{pct:.1f}%</span></div>"
+            f'<div class="trilho"><div class="preenche{topo}" style="width:{pct:.1f}%"></div></div></div>'
+        )
+    return "".join(html)
+
+
+def mostrar_resultado(imagem, probs, nomes, titulo=None):
+    idx = int(np.argmax(probs))
+    conf = float(probs[idx])
+    fiavel = conf >= LIMIAR_CONFIANCA
+    gravidade, descricao, acao = INFO_CLASSES.get(idx, ("—", "", ""))
+
+    col_img, col_res = st.columns([1, 1.25], gap="large")
+    with col_img:
+        if titulo:
+            st.caption(titulo)
+        st.image(imagem, use_container_width=True)
+    with col_res:
+        selo = (
+            '<span class="selo ok">Confiança adequada</span>'
+            if fiavel
+            else '<span class="selo baixa">Confiança baixa</span>'
+        )
+        st.markdown(
+            f'<div class="resultado"><div class="classe">{escape(nomes[idx])}{selo}</div>'
+            f'<div class="conf">Confiança do modelo: {conf*100:.1f}%</div>'
+            f"{barras_probabilidades(probs, nomes)}</div>",
+            unsafe_allow_html=True,
+        )
+        if not fiavel:
+            st.warning(
+                "O modelo está pouco seguro desta previsão. Experimente uma foto mais próxima, "
+                "com boa iluminação e a patologia em destaque."
+            )
+        if descricao:
+            st.markdown(
+                f'<div class="nota"><b>O que é:</b> {descricao}<br>'
+                f"<b>Gravidade típica:</b> {gravidade}<br>"
+                f"<b>Procedimento habitual:</b> {acao}</div>",
+                unsafe_allow_html=True,
+            )
+    return idx, conf
+
+
+def registar_historico(img_id, nome, imagem, probs, nomes):
+    ids = st.session_state.setdefault("ids_vistos", set())
+    if img_id in ids:
+        return
+    ids.add(img_id)
+    idx = int(np.argmax(probs))
+    miniatura = imagem.copy()
+    miniatura.thumbnail((160, 160))
+    st.session_state.setdefault("historico", []).insert(
+        0,
+        {
+            "hora": datetime.now().strftime("%H:%M:%S"),
+            "nome": nome,
+            "classe": nomes[idx],
+            "confianca": float(probs[idx]),
+            "miniatura": miniatura,
+        },
+    )
+
+
+# ----------------------------------------------------------------------------
+# Arranque
+# ----------------------------------------------------------------------------
+st.markdown(
+    """
+<div class="cabecalho">
+  <h1>Inspeção visual de edifícios</h1>
+  <p>Carregue uma fotografia ou use a câmara para identificar a patologia presente na
+  superfície: fissuras, humidade, ferrugem, buracos ou desprendimento de material.</p>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+try:
+    artefactos, NOMES = carregar_artefactos()
+    modelo = carregar_modelo()
+except Exception as e:  # ficheiro em falta, versão de Keras incompatível, etc.
+    st.error(
+        "Não foi possível carregar o modelo. Confirme que `modelo_edificios_final.keras` e "
+        "`artefactos_modelo.json` estão na raiz do repositório e que a versão do "
+        "TensorFlow/Keras no `requirements.txt` é compatível com a usada no treino."
+    )
+    st.exception(e)
+    st.stop()
+
+tab_classificar, tab_historico, tab_modelo = st.tabs(["Classificar", "Histórico", "Sobre o modelo"])
+
+# ----------------------------------------------------------------------------
+# Separador: Classificar
+# ----------------------------------------------------------------------------
+with tab_classificar:
+    fonte = st.radio(
+        "Origem da imagem",
+        ["Carregar ficheiros", "Usar câmara"],
         horizontal=True,
         label_visibility="collapsed",
     )
 
-    imagem_original = None
-    nome_origem = "Imagem"
-
-    if modo_entrada == "Carregar fotografia do dispositivo":
-        ficheiro = st.file_uploader(
-            "Selecione um ficheiro de imagem (JPG, PNG, BMP)",
+    if fonte == "Carregar ficheiros":
+        ficheiros = st.file_uploader(
+            "Arraste uma ou mais imagens (JPG, PNG ou BMP)",
             type=["jpg", "jpeg", "png", "bmp"],
+            accept_multiple_files=True,
         )
-        if ficheiro is not None:
-            imagem_original = Image.open(ficheiro).convert("RGB")
-            nome_origem = ficheiro.name
+        if not ficheiros:
+            st.info("Ainda sem imagens. Carregue uma ou várias fotografias para ver a classificação.")
+        for f in ficheiros or []:
+            st.divider()
+            try:
+                imagem = Image.open(f)
+                imagem = ImageOps.exif_transpose(imagem).convert("RGB")
+            except Exception:
+                st.error(f"Não foi possível abrir «{f.name}». Verifique se é uma imagem válida.")
+                continue
+            probs = prever(modelo, imagem)
+            mostrar_resultado(imagem, probs, NOMES, titulo=f.name)
+            registar_historico(f"up-{f.file_id}", f.name, imagem, probs, NOMES)
     else:
-        foto_camara = st.camera_input("Enquadre a zona a inspecionar e efetue a captura")
-        if foto_camara is not None:
-            imagem_original = Image.open(foto_camara).convert("RGB")
-            nome_origem = "Captura_Camara"
+        foto = st.camera_input("Aponte a câmara à superfície e tire a fotografia")
+        if foto is None:
+            st.info("Autorize o acesso à câmara no navegador e tire uma fotografia. "
+                    "Pode repetir quantas vezes quiser.")
+        else:
+            st.divider()
+            imagem = Image.open(foto).convert("RGB")
+            probs = prever(modelo, imagem)
+            mostrar_resultado(imagem, probs, NOMES)
+            h = hashlib.md5(foto.getvalue()).hexdigest()
+            registar_historico(f"cam-{h}", "Fotografia da câmara", imagem, probs, NOMES)
 
-# --- ÁREA DE ANÁLISE ---
-if imagem_original is not None:
-    largura, altura = imagem_original.size
-
-    # SECÇÃO 2: ZOOM E ENQUADRAMENTO
-    with st.container(border=True):
-        st.markdown('<div class="card-header">2. Enquadramento e Região de Interesse (Zoom)</div>', unsafe_allow_html=True)
-
-        c_z1, c_z2, c_z3 = st.columns(3)
-        with c_z1:
-            zoom = st.slider(
-                "Ampliação (Zoom)",
-                min_value=1.0,
-                max_value=3.0,
-                value=1.0,
-                step=0.1,
-                help="Aumente o zoom para focar diretamente no defeito e excluir parede envolvente.",
-            )
-        with c_z2:
-            pan_x = st.slider(
-                "Ajuste Horizontal (%)",
-                min_value=-50,
-                max_value=50,
-                value=0,
-                step=5,
-                disabled=(zoom == 1.0),
-            )
-        with c_z3:
-            pan_y = st.slider(
-                "Ajuste Vertical (%)",
-                min_value=-50,
-                max_value=50,
-                value=0,
-                step=5,
-                disabled=(zoom == 1.0),
-            )
-
-    # Recorte da imagem consoante o Zoom
-    if zoom > 1.0:
-        nova_larg = int(largura / zoom)
-        nova_alt = int(altura / zoom)
-        max_desl_x = (largura - nova_larg) // 2
-        max_desl_y = (altura - nova_alt) // 2
-
-        centro_x = (largura // 2) + int((pan_x / 50.0) * max_desl_x)
-        centro_y = (altura // 2) + int((pan_y / 50.0) * max_desl_y)
-
-        left = max(0, centro_x - nova_larg // 2)
-        top = max(0, centro_y - nova_alt // 2)
-        right = min(largura, left + nova_larg)
-        bottom = min(altura, top + nova_alt)
-
-        imagem_analisar = imagem_original.crop((left, top, right, bottom))
+# ----------------------------------------------------------------------------
+# Separador: Histórico
+# ----------------------------------------------------------------------------
+with tab_historico:
+    hist = st.session_state.get("historico", [])
+    if not hist:
+        st.info("As imagens classificadas nesta sessão aparecem aqui.")
     else:
-        imagem_analisar = imagem_original
+        topo_a, topo_b = st.columns([4, 1])
+        topo_a.markdown(f"**{len(hist)}** imagem(ns) classificada(s) nesta sessão.")
+        if topo_b.button("Limpar histórico", use_container_width=True):
+            st.session_state["historico"] = []
+            st.session_state["ids_vistos"] = set()
+            st.rerun()
 
-    # Inferência
-    img_np = np.array(imagem_analisar)
-    img_proc = preprocessar_imagem_rgb(img_np)
-    batch_input = np.expand_dims(img_proc, axis=0)
+        for item in hist:
+            c1, c2 = st.columns([1, 4], vertical_alignment="center")
+            c1.image(item["miniatura"])
+            c2.markdown(
+                f"**{item['classe']}** · {item['confianca']*100:.1f}%  \n"
+                f"{item['nome']} · {item['hora']}"
+            )
 
-    probs = modelo.predict(batch_input, verbose=0)[0]
-    idx_pred = int(np.argmax(probs))
-    confianca = float(probs[idx_pred]) * 100.0
-    classe_pred = NOMES_CLASSES[idx_pred]
+        df = pd.DataFrame(
+            [{k: v for k, v in h.items() if k != "miniatura"} for h in hist]
+        ).rename(columns={"hora": "Hora", "nome": "Ficheiro", "classe": "Classe prevista",
+                          "confianca": "Confiança"})
+        st.download_button(
+            "Descarregar resultados (CSV)",
+            df.to_csv(index=False).encode("utf-8"),
+            file_name="resultados_classificacao.csv",
+            mime="text/csv",
+        )
 
-    # SECÇÕES 3 E 4 LADO A LADO
-    col_esq, col_dir = st.columns([1, 1.15], gap="medium")
+# ----------------------------------------------------------------------------
+# Separador: Sobre o modelo
+# ----------------------------------------------------------------------------
+with tab_modelo:
+    m = artefactos.get("metricas_teste", {})
+    hp = artefactos.get("hiperparametros", {})
 
-    with col_esq:
-        with st.container(border=True):
-            st.markdown('<div class="card-header">3. Registo Visual</div>', unsafe_allow_html=True)
-            if zoom > 1.0:
-                v1, v2 = st.columns(2)
-                with v1:
-                    st.image(imagem_original, caption=f"Original ({largura}×{altura} px)", use_container_width=True)
-                with v2:
-                    st.image(imagem_analisar, caption=f"Área Analisada (Zoom {zoom:.1f}×)", use_container_width=True)
-            else:
-                st.image(imagem_original, caption=f"Imagem submetida ({largura}×{altura} px)", use_container_width=True)
-
-    with col_dir:
-        with st.container(border=True):
-            st.markdown('<div class="card-header">4. Resultado da Classificação</div>', unsafe_allow_html=True)
-
-            st.markdown(
-                f"""
-                <div class="result-box">
-                    <div class="result-meta">Patologia Detetada (Classe C{idx_pred})</div>
-                    <div class="result-title">{classe_pred}</div>
-                    <div class="result-meta">Nível de confiança: <strong>{confianca:.2f}%</strong> · Ampliação: {zoom:.1f}×</div>
-                </div>
-                """,
+    st.subheader("Desempenho no conjunto de teste independente")
+    cols = st.columns(5)
+    for col, (rot, chave) in zip(
+        cols,
+        [("Accuracy", "accuracy"), ("Precision (macro)", "precision_macro"),
+         ("Recall (macro)", "recall_macro"), ("F1-score (macro)", "f1_macro"),
+         ("AUC OvR (macro)", "auc_ovr_macro")],
+    ):
+        if chave in m:
+            col.markdown(
+                f'<div class="metrica"><div class="valor">{m[chave]*100:.1f}%</div>'
+                f'<div class="nome">{rot}</div></div>',
                 unsafe_allow_html=True,
             )
 
-            st.markdown(
-                f"""
-                <div class="tech-note">
-                    <strong>Parecer técnico preliminar:</strong><br>
-                    {DESCRICOES_TECNICAS[idx_pred]}
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            st.markdown("<br>", unsafe_allow_html=True)
-            st.markdown("**Distribuição de probabilidades por classe:**")
-
-            df_probs = pd.DataFrame(
-                {
-                    "Classe": [f"C{i} · {NOMES_CLASSES[i]}" for i in range(len(probs))],
-                    "Probabilidade (%)": [round(float(p) * 100, 2) for p in probs],
-                }
-            ).sort_values("Probabilidade (%)", ascending=True)
-
-            st.bar_chart(df_probs.set_index("Classe"), horizontal=True, color="#0284C7")
-
-    # Histórico da sessão
-    registo = {
-        "Ficheiro": nome_origem,
-        "Zoom": f"{zoom:.1f}×",
-        "Classe Prevista": f"C{idx_pred} · {classe_pred}",
-        "Confiança": f"{confianca:.2f}%",
-    }
-    if not st.session_state.historico or st.session_state.historico[0] != registo:
-        st.session_state.historico.insert(0, registo)
-        st.session_state.historico = st.session_state.historico[:6]
-
-    if st.session_state.historico:
-        with st.container(border=True):
-            st.markdown('<div class="card-header">Histórico de Inspeções na Sessão</div>', unsafe_allow_html=True)
-            st.dataframe(pd.DataFrame(st.session_state.historico), use_container_width=True, hide_index=True)
-
-else:
-    with st.container(border=True):
+    st.markdown("")
+    esq, dir_ = st.columns(2, gap="large")
+    with esq:
+        st.subheader("Arquitetura")
+        tamanho = artefactos.get("img_size", list(cu.IMG_SIZE))
         st.markdown(
-            """
-            <div style="text-align: center; padding: 2.5rem 1rem;">
-                <p style="font-size: 1rem; font-weight: 600; color: #1E293B; margin-bottom: 0.3rem;">
-                    Nenhuma imagem selecionada para análise
-                </p>
-                <p style="font-size: 0.88rem; color: #64748B; margin: 0;">
-                    Carregue uma fotografia de uma superfície ou utilize a câmara acima para iniciar a classificação.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
+            f"- **Base pré-treinada:** {artefactos.get('arquitetura_base', 'MobileNetV2')}\n"
+            f"- **Resolução de entrada:** {tamanho[0]}×{tamanho[1]} px\n"
+            f"- **Topo:** GlobalAveragePooling → Dropout({hp.get('dropout')}) → "
+            f"Dense({hp.get('dense')}) → Dropout → Dense({len(NOMES)}, softmax)\n"
+            f"- **Método selecionado:** {artefactos.get('melhor_algoritmo', '—')}"
+        )
+        st.subheader("Híper-parâmetros")
+        st.markdown(
+            f"- Learning rate: `{hp.get('lr')}`\n"
+            f"- Unidades densas: `{hp.get('dense')}`\n"
+            f"- Dropout: `{hp.get('dropout')}`\n"
+            f"- Batch size: `{hp.get('batch')}`"
+        )
+    with dir_:
+        st.subheader("Classes reconhecidas")
+        st.dataframe(
+            pd.DataFrame(
+                {"Classe": [f"C{i}" for i in sorted(NOMES)],
+                 "Patologia": [NOMES[i] for i in sorted(NOMES)]}
+            ),
+            hide_index=True,
+            use_container_width=True,
         )
 
-# --- RODAPÉ ---
-st.markdown(
-    """
-    <div class="web-footer">
-        <span>HomeCheck · Sistema de Apoio à Inspeção de Edifícios</span>
-        <span>Inteligência Computacional · ISEC / IPC (2026/2027)</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+    if os.path.exists(CONF_MATRIX_IMG):
+        st.subheader("Matriz de confusão")
+        st.image(CONF_MATRIX_IMG, use_container_width=True)
+
+    st.caption(
+        "Limitações: o modelo foi treinado com um dataset público e fotografias próprias, "
+        "e acerta cerca de dois terços das previsões no teste. Fissuras largas e finas, e "
+        "humidade e ferrugem em situações reais, podem confundir-se. O resultado é um apoio "
+        "à triagem e não substitui a inspeção por um técnico qualificado."
+    )
